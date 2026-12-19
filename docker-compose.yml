@@ -1,0 +1,32 @@
+# SentinelVault local/dev stack. SAFE SCOPE: backend runs deterministic simulations
+# against bundled synthetic targets and lints user-supplied rule text only.
+# No real network scanning, no exploits, no third-party system access.
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      - CORS_ORIGINS=http://localhost:8080,http://localhost:5173
+    ports:
+      - "8000:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
