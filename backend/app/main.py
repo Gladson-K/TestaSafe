@@ -4,7 +4,7 @@ import os
 import re
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 
@@ -22,7 +22,7 @@ from .store import audit, get_run, init_db, list_audit, list_runs, save_run
 
 init_db()
 
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.6.0"
 MAX_RULES_CHARS = 200_000
 NAME_RE = re.compile(r"^[A-Za-z0-9 _.\-]{0,120}$")
 
@@ -38,6 +38,7 @@ app = FastAPI(
 
 _origins_raw = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:8080")
 _origins = [o.strip() for o in _origins_raw.split(",") if o.strip()]
+API_KEY = os.getenv("SV_API_KEY", "")  # optional; when set, write endpoints require it
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_origins,
@@ -45,6 +46,11 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type", "Authorization", "X-API-Key"],
 )
+
+
+def require_api_key(x_api_key: str | None) -> None:
+    if API_KEY and x_api_key != API_KEY:
+        raise HTTPException(status_code=401, detail="Invalid or missing API key")
 
 
 init_db()
@@ -87,6 +93,7 @@ def meta() -> dict[str, Any]:
         "core_version": CORE_VERSION,
         "safety": "synthetic-target simulation + static rule lint only; no live scanning/exploits",
         "profiles": ["all", "india_fintech", "pci_dss", "dora_nist"],
+        "auth": {"api_key_required": bool(API_KEY)},
     }
 
 
@@ -110,7 +117,8 @@ def frameworks() -> dict[str, list[str]]:
 
 
 @app.post("/api/lint")
-def lint(req: LintRequest) -> dict[str, Any]:
+def lint(req: LintRequest, x_api_key: str | None = Header(default=None)) -> dict[str, Any]:
+    require_api_key(x_api_key)
     audit("api","lint",{"rules_len":len(req.rules_text),"cde_zone":req.cde_zone})
     try:
         rule_list = parse_rules(req.rules_text)
@@ -132,7 +140,8 @@ def lint(req: LintRequest) -> dict[str, Any]:
 
 
 @app.post("/api/assess")
-def assess(req: AssessRequest) -> dict[str, Any]:
+def assess(req: AssessRequest, x_api_key: str | None = Header(default=None)) -> dict[str, Any]:
+    require_api_key(x_api_key)
     try:
         rule_list = parse_rules(req.rules_text)
     except ValueError as e:
@@ -186,3 +195,8 @@ def run_detail(run_id: int) -> dict[str, Any]:
 @app.get("/api/audit")
 def audit_log(limit: int = 50) -> list[dict[str, Any]]:
     return list_audit(limit=max(1, min(limit, 200)))
+
+@app.get("/api/auth/status")
+def auth_status(x_api_key: str | None = Header(default=None)) -> dict[str, Any]:
+    return {"api_key_required": bool(API_KEY), "authenticated": (not API_KEY) or (x_api_key == API_KEY)}
+
