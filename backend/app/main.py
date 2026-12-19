@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 from typing import Any
@@ -20,9 +21,33 @@ from sentinelvault.scenarios.runner import run_all
 
 from .store import audit, get_run, init_db, list_audit, list_runs, save_run
 
+
+def render_markdown(report: dict[str, Any]) -> str:
+    lines = [
+        f"# SentinelVault Report: {report.get('verdict')}",
+        "",
+        "## Authorization & Scope",
+        "```json",
+        json.dumps(report.get("authorization_and_scope", {}), indent=2),
+        "```",
+        "",
+        "## Summary",
+        "```json",
+        json.dumps(report.get("summary", {}), indent=2),
+        "```",
+        "",
+        "## Firewall findings",
+        "| Rule | Severity | Check | Message |",
+        "|---|---|---|---|",
+    ]
+    for f in report.get("firewall_findings", []):
+        lines.append(f"| {f.get('rule_seq')} | {f.get('severity')} | {f.get('check')} | {f.get('message')} |")
+    return "\n".join(lines) + "\n"
+
+
 init_db()
 
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.7.0"
 MAX_RULES_CHARS = 200_000
 NAME_RE = re.compile(r"^[A-Za-z0-9 _.\-]{0,120}$")
 
@@ -166,6 +191,20 @@ def assess(req: AssessRequest, x_api_key: str | None = Header(default=None)) -> 
         "profile": req.profile,
     }
     report = build_report(scenario_results, findings, scope, manifest)
+    profile_map = {
+        "india_fintech": ["CERT-In", "RBI", "SEBI", "DPDP", "PCI-DSS"],
+        "pci_dss": ["PCI-DSS"],
+        "dora_nist": ["DORA", "NIST", "ISO 27001"],
+    }
+    wanted = profile_map.get(req.profile)
+    if wanted:
+        for f in report["firewall_findings"]:
+            clauses = [
+                c for c in f.get("compliance_clauses", [])
+                if any(w.lower() in c.lower() for w in wanted)
+            ]
+            f["compliance_clauses"] = clauses or f.get("compliance_clauses", [])
+        report["profile_focus"] = wanted
     report["app_version"] = APP_VERSION
     for f in report["firewall_findings"]:
         f.setdefault("compliance_clauses", map_finding(f["check"]))
@@ -190,6 +229,20 @@ def run_detail(run_id: int) -> dict[str, Any]:
     if not r:
         raise HTTPException(status_code=404, detail="Run not found")
     return r
+
+
+@app.get("/api/runs/{run_id}/report.md")
+def run_markdown(run_id: int) -> dict[str, str]:
+    r = get_run(run_id)
+    if not r:
+        raise HTTPException(status_code=404, detail="Run not found")
+    return {"markdown": render_markdown(r)}
+
+
+@app.get("/api/frameworks/summary")
+def frameworks_summary() -> dict[str, Any]:
+    # counts for UI
+    return {k: len(v) for k, v in FRAMEWORK_CLAUSES.items()}
 
 
 @app.get("/api/audit")

@@ -18,7 +18,7 @@ type Report = {
 }
 type RunRow = { id:number; verdict:string; summary:Report['summary']; manifest:Report['manifest']; scope:Record<string,string> }
 
-const tabs = ['Assess','Lint','Scenarios','History','About'] as const
+const tabs = ['Assess','Lint','Scenarios','History','Audit','About'] as const
 type Tab = typeof tabs[number]
 
 export function App() {
@@ -35,25 +35,32 @@ export function App() {
   const [scenarios, setScenarios] = useState<Scenario[]>([])
   const [runs, setRuns] = useState<RunRow[]>([])
   const [meta, setMeta] = useState<any>(null)
+  const [apiKey, setApiKey] = useState('')
+  const [auditRows, setAuditRows] = useState<any[]>([])
+  const [selectedRun, setSelectedRun] = useState<any>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const apiBase = useMemo(() => (import.meta as any).env?.VITE_API_BASE || '', [])
 
   async function api(path:string, init?:RequestInit) {
-    const r = await fetch(`${apiBase}${path}`, { headers:{'Content-Type':'application/json'}, ...init })
+    const headers:any = {'Content-Type':'application/json', ...(init?.headers||{})}
+    if (apiKey) headers['X-API-Key'] = apiKey
+    const r = await fetch(`${apiBase}${path}`, { ...init, headers })
     const data = await r.json().catch(()=> ({}))
     if (!r.ok) throw new Error(data.detail || JSON.stringify(data))
     return data
   }
   async function loadMeta() { try { setMeta(await api('/api/meta')); setScenarios(await api('/api/scenarios')); } catch(e:any){ /* backend may be starting */ } }
   async function loadRuns() { try { setRuns(await api('/api/runs')) } catch {} }
-  useEffect(() => { loadMeta(); loadRuns() }, [])
+  async function loadAudit() { try { setAuditRows(await api('/api/audit')) } catch {} }
+  async function openRun(id:number){ try { setSelectedRun(await api(`/api/runs/${id}`)); setTab('History') } catch(e:any){ setErr(e.message) } }
+  useEffect(() => { loadMeta(); loadRuns(); loadAudit() }, [])
 
   async function runAssess() {
     setBusy(true); setErr('')
     try {
       const data = await api('/api/assess', { method:'POST', body: JSON.stringify({ rules_text: rules, cde_zone: cdeZone, authorized_by: authorizedBy, environment, date_range: dateRange, notes, profile }) })
-      setReport(data); loadRuns(); setTab('Assess')
+      setReport(data); loadRuns(); loadAudit(); setTab('Assess')
     } catch (e:any) { setErr(e.message || String(e)) } finally { setBusy(false) }
   }
   async function runLint() {
@@ -100,6 +107,10 @@ export function App() {
             </div>
             <div><label>Notes</label><input value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Ticket/scope reference" /></div>
           </div>
+          <div className="row">
+            <div><label>API key (optional, if server requires)</label><input value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder="X-API-Key" /></div>
+            <div><label>Backend</label><input value={apiBase || '(same origin / proxy)'} readOnly /></div>
+          </div>
           <h2 style={{marginTop:16}}>Firewall rule export (text)</h2>
           <textarea value={rules} onChange={e=>setRules(e.target.value)} spellCheck={false} />
           <div className="actions">
@@ -137,18 +148,27 @@ export function App() {
             </table>
           </>)}
           {tab === 'History' && (<>
-            <h2>Run history (this session)</h2>
+            <h2>Run history (persisted)</h2>
             <div className="actions" style={{marginTop:0}}><button className="ghost" onClick={loadRuns}>Refresh</button></div>
-            <table><thead><tr><th>ID</th><th>Verdict</th><th>Undetected</th><th>High FW</th><th>Profile</th><th>When</th></tr></thead>
-              <tbody>{runs.map(r=>(<tr key={r.id}><td>#{r.id}</td><td><span className={`pill ${r.verdict==='PASS'?'ok':'badpill'}`}>{r.verdict}</span></td><td>{r.summary.scenarios_undetected}</td><td>{r.summary.firewall_findings_high_severity}</td><td className="note">{r.scope?.profile||'all'}</td><td className="note">{r.manifest?.timestamp_utc}</td></tr>))}
-              {runs.length===0 && <tr><td colSpan={6} className="note">No runs yet.</td></tr>}</tbody>
+            <table><thead><tr><th>ID</th><th>Verdict</th><th>Undetected</th><th>High FW</th><th>Profile</th><th>When</th><th></th></tr></thead>
+              <tbody>{runs.map(r=>(<tr key={r.id}><td>#{r.id}</td><td><span className={`pill ${r.verdict==='PASS'?'ok':'badpill'}`}>{r.verdict}</span></td><td>{r.summary.scenarios_undetected}</td><td>{r.summary.firewall_findings_high_severity}</td><td className="note">{r.scope?.profile||'all'}</td><td className="note">{r.manifest?.timestamp_utc || r.ts}</td><td><button className="ghost" onClick={()=>openRun(r.id)}>View</button></td></tr>))}
+              {runs.length===0 && <tr><td colSpan={7} className="note">No runs yet.</td></tr>}</tbody>
+            </table>
+            {selectedRun && <div style={{marginTop:12}}><h2>Run #{selectedRun.run_id} detail</h2><ResultSummary report={selectedRun} onDownload={()=>downloadJson(selectedRun,`sentinelvault-run-${selectedRun.run_id}.json`)} /></div>}
+          </>)}
+          {tab === 'Audit' && (<>
+            <h2>Audit log (persisted)</h2>
+            <div className="actions" style={{marginTop:0}}><button className="ghost" onClick={loadAudit}>Refresh</button></div>
+            <table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Detail</th></tr></thead>
+              <tbody>{auditRows.map((a:any)=>(<tr key={a.id}><td className="note">{a.ts}</td><td>{a.actor}</td><td>{a.action}</td><td className="note">{JSON.stringify(a.detail)}</td></tr>))}
+              {auditRows.length===0 && <tr><td colSpan={4} className="note">No audit entries.</td></tr>}</tbody>
             </table>
           </>)}
           {tab === 'About' && (<>
             <h2>About / safety</h2>
             <p className="note">SentinelVault is a defensive security-validation and firewall-policy-assurance tool. It runs deterministic scenarios against a bundled synthetic mock target and statically lints rule text you supply. It never performs real attacks, scanning, exploitation, or connections to third-party/live systems. Outputs are evidence-support only (not certification or legal advice). Use authorized synthetic/demo data only; never paste secrets/PII.</p>
             <p className="note">Framework mapping (starter): PCI-DSS 4.0, DORA, NIST CSF 2.0, ISO 27001, CERT-In Directions, RBI/SEBI, DPDP, GLBA/FFIEC, SOX. India-first, global-ready. Human review required before release.</p>
-            <div className="note">API: {apiBase || '(same origin)'} · Core: {meta?.core_version || '0.1.0'} · App: {meta?.version || '0.4.0'}</div>
+            <div className="note">API: {apiBase || '(same origin)'} · Core: {meta?.core_version || '0.1.0'} · App: {meta?.version || '0.10.0'} · Auth required: {String(meta?.auth?.api_key_required ?? false)}</div>
           </>)}
         </div>
       </div>
@@ -174,6 +194,11 @@ export function App() {
 }
 
 function ResultSummary({report, onDownload}:{report:Report; onDownload:()=>void}) {
+  async function downloadMd(){
+    const r = await fetch(`${(import.meta as any).env?.VITE_API_BASE||''}/api/runs/${report.run_id}/report.md`)
+    if(!r.ok) return onDownload()
+    const d = await r.json(); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([d.markdown],{type:'text/markdown'})); a.download=`sentinelvault-run-${report.run_id||'report'}.md`; a.click()
+  }
   return (<>
     <div className={`verdict ${report.verdict==='PASS'?'pass':'fail'}`}>{report.verdict==='PASS'?'PASS':'FAIL'}</div>
     <div className="note">Run #{report.run_id ?? '-'} · v{report.manifest.tool_version} · {report.manifest.timestamp_utc} · cfg {report.manifest.config_sha256.slice(0,12)}…</div>
@@ -183,7 +208,7 @@ function ResultSummary({report, onDownload}:{report:Report; onDownload:()=>void}
       <div className="kpi"><div className="n">{report.summary.firewall_findings_total}</div><div className="l">Firewall findings</div></div>
       <div className="kpi"><div className="n" style={{color:report.summary.firewall_findings_high_severity?'var(--bad)':'var(--accent)'}}>{report.summary.firewall_findings_high_severity}</div><div className="l">High severity</div></div>
     </div>
-    <div className="actions"><button className="ghost" onClick={onDownload}>Download JSON report</button></div>
+    <div className="actions"><button className="ghost" onClick={onDownload}>Download JSON</button>{report.run_id && <button className="ghost" onClick={downloadMd}>Download Markdown</button>}</div>
   </>)
 }
 
