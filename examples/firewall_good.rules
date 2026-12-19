@@ -1,0 +1,4 @@
+# A clean, PCI-DSS-friendly example: least-privilege, segmented, explicit final deny.
+10 allow tcp 10.0.1.0/24 10.0.2.10 443 trusted->cde     # app tier to payment API, TLS only
+20 allow tcp 10.0.1.0/24 10.0.3.10 5432 trusted->trusted # app tier to its own DB
+30 deny any any any any any->any
