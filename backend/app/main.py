@@ -18,6 +18,10 @@ from sentinelvault.scenarios.detector import DetectorConfig
 from sentinelvault.scenarios.library import LIBRARY
 from sentinelvault.scenarios.runner import run_all
 
+from .store import audit, get_run, init_db, list_audit, list_runs, save_run
+
+init_db()
+
 APP_VERSION = "0.4.0"
 MAX_RULES_CHARS = 200_000
 NAME_RE = re.compile(r"^[A-Za-z0-9 _.\-]{0,120}$")
@@ -42,7 +46,8 @@ app.add_middleware(
     allow_headers=["Content-Type", "Authorization", "X-API-Key"],
 )
 
-_RUNS: list[dict[str, Any]] = []
+
+init_db()
 
 
 class AssessRequest(BaseModel):
@@ -106,6 +111,7 @@ def frameworks() -> dict[str, list[str]]:
 
 @app.post("/api/lint")
 def lint(req: LintRequest) -> dict[str, Any]:
+    audit("api","lint",{"rules_len":len(req.rules_text),"cde_zone":req.cde_zone})
     try:
         rule_list = parse_rules(req.rules_text)
     except ValueError as e:
@@ -154,21 +160,29 @@ def assess(req: AssessRequest) -> dict[str, Any]:
     report["app_version"] = APP_VERSION
     for f in report["firewall_findings"]:
         f.setdefault("compliance_clauses", map_finding(f["check"]))
-    _RUNS.insert(
-        0,
-        {
-            "id": len(_RUNS) + 1,
-            "verdict": report["verdict"],
-            "summary": report["summary"],
-            "manifest": report["manifest"],
-            "scope": scope,
-        },
+    run_id = save_run(report, scope)
+    report["run_id"] = run_id
+    audit(
+        req.authorized_by or "unknown",
+        "assess",
+        {"run_id": run_id, "verdict": report["verdict"], "profile": req.profile},
     )
-    del _RUNS[20:]
-    report["run_id"] = _RUNS[0]["id"]
     return report
 
 
 @app.get("/api/runs")
-def runs() -> list[dict[str, Any]]:
-    return _RUNS
+def runs(limit: int = 20) -> list[dict[str, Any]]:
+    return list_runs(limit=max(1, min(limit, 100)))
+
+
+@app.get("/api/runs/{run_id}")
+def run_detail(run_id: int) -> dict[str, Any]:
+    r = get_run(run_id)
+    if not r:
+        raise HTTPException(status_code=404, detail="Run not found")
+    return r
+
+
+@app.get("/api/audit")
+def audit_log(limit: int = 50) -> list[dict[str, Any]]:
+    return list_audit(limit=max(1, min(limit, 200)))
