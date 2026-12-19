@@ -1,41 +1,43 @@
-# SentinelVault (v0.1.0) — Security Validation & Firewall Assurance for Financial Services
+# SentinelVault (TestaSafe) — Security Validation & Firewall Assurance (FinTech)
 
-**Safety scope — read first:** this project is a safe, simulation-based testing tool. It runs
-scenario logic only against a bundled, in-memory synthetic target; it reads firewall rules only
-from a text file you supply. It never attacks, scans, or connects to a real network, firewall, or
-third-party system. See `docs/safety_scope.md`. Treat it as a scaffold for building a real BAS /
-firewall-assurance product, not as a finished, vetted security product.
+**Safety scope (read first):** defensive, simulation-based validation only. Scenarios run against a bundled in-memory synthetic target; firewall checks statically lint user-supplied rule text. No exploits/malware, no scanning, no connections to live/third-party systems, no auto-remediation. See `01_product/safety_scope.md`. Not certification/legal advice.
 
-## Quick start (Python 3.12+)
+## Quick start (CLI)
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 sentinelvault init-demo demo
-sentinelvault assess --config demo/run.yaml --rules demo/firewall.rules   # demo FAILS on purpose
-pytest
+sentinelvault assess --config demo/run.yaml --rules demo/firewall.rules
+python -m pytest -q
 ```
 
-## Latest stack (checked Dec 19, 2026)
-Python 3.12, Pydantic 2.14, Typer 0.29, Rich 15, PyYAML 6.0.5, pytest 9.2, Ruff 0.17, Hatchling 1.33.
+## GUI + API (local)
+```bash
+# backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r backend/requirements.txt -e .
+PYTHONPATH=src:backend uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 
-## v1 features implemented
-| ID | Feature | Where |
-|---|---|---|
-| F1-F4 | Scenario engine, mock target/detector, 6-scenario library | `scenarios/` |
-| F5-F6 | Firewall rule parser + linter (any/any, missing deny, shadowed, CDE exposure) | `firewall/` |
-| F7 | Compliance mapper (PCI-DSS 4.0 / DORA / GLBA / SOX / FFIEC) | `compliance/mapper.py` |
-| F8 | Scorecard + Markdown/JSON reports | `report.py` |
-| F9 | Reproducibility manifest | `manifest.py` |
-| F10 | Authorization/scope block in every report | `config.py`, `report.py` |
-| F11 | Seeded-fault test suite | `tests/` |
-| F12 | Example rule file | `examples/firewall_good.rules` |
+# frontend (separate shell)
+cd frontend && npm install && npm run dev
+# open http://localhost:5173
+```
 
-## What's not real yet
-- No live SIEM/EDR integration (the "detector" is a configurable mock — v2 F13)
-- No native Palo Alto/Fortinet/Check Point config parsers, only the generic text format (v2 F14)
-- Compliance clause mapping is a starter table for illustration — have compliance/legal review
-  and version it before relying on it for an actual audit
+## Docker (frontend + backend)
+```bash
+docker compose up --build
+# GUI: http://localhost:8080   API: http://localhost:8000/api/health
+```
+Dev/hot-reload: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build` (GUI on :5173).
 
-## Before building further
-Fill in `authorized_by` / `environment` / `date_range` in `run.yaml`'s `scope:` block for any
-real run — this field exists precisely so every report states what was authorized and by whom.
+## What’s in v0.2.0
+- Core (Python): 6 safe simulation scenarios, mock target/detector, firewall rule linter (any/any, missing deny, shadowed, CDE exposure), compliance mapper (PCI-DSS, DORA, NIST CSF, ISO 27001, CERT-In, RBI/SEBI, DPDP, GLBA/FFIEC, SOX), JSON/Markdown report + manifest, authorization/scope block.
+- API: FastAPI (`/api/health`, `/api/assess`, `/api/frameworks`) with input validation/size limits.
+- GUI: React/Vite dashboard to run assessments, view findings/mapping, download JSON evidence report.
+- Docker: hardened containers (non-root backend, read-only FS, dropped caps, no-new-privileges).
+
+## Governance / compliance (India + global)
+Tier B (workspace governance). See `AGENTS.md`, `AI-USE.md`, `docs/COMPLIANCE.md`, and `_governance/*`. Design inputs: CERT-In 2022, IT Act/DPDP (India), RBI/SEBI CSCRF (as applicable), PCI DSS 4.0, DORA, NIST CSF/800-53, ISO 27001, SOC 2, GDPR, FIU-IND/PMLA/FATF (VDA module planned). Engineering controls only; obtain qualified legal review before launch.
+
+## Repo / branch model
+`main <- develop <- dev/versionX.Y` (+ `feat/versionX.Y`, `test/versionX.Y`, `rule/versionX.Y` for work streams). No secrets/PII/customer data in repo.
