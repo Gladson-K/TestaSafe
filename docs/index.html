@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TestaSafe — Defensive Security Validation Sandbox</title>
+  <meta name="description" content="Simulation-based security validation that checks firewall rules and scenarios without touching real systems." />
+  <style>
+    :root{--bg:#0b1014;--panel:#121922;--line:#243242;--text:#e8eef5;--muted:#9aa8b7;--amber:#f0b45c;--teal:#63d6c3;}
+    *{box-sizing:border-box} body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(900px 400px at 10% -10%,rgba(99,214,195,.10),transparent),var(--bg);color:var(--text);line-height:1.6}
+    .wrap{max-width:1100px;margin:0 auto;padding:32px 20px 60px}
+    .eyebrow{color:var(--teal);font:12px/1 ui-monospace,SFMono-Regular,monospace;letter-spacing:.14em;text-transform:uppercase}
+    h1{font-size:clamp(34px,6vw,64px);line-height:1.02;margin:14px 0;letter-spacing:-.03em;max-width:920px}
+    .lead{color:var(--muted);font-size:18px;max-width:800px}
+    .actions{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}
+    .btn{display:inline-block;padding:12px 16px;border-radius:10px;border:1px solid var(--line);color:var(--text);text-decoration:none;background:var(--panel);font-weight:600}
+    .btn.primary{background:var(--teal);color:#08201b;border-color:var(--teal)}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:28px 0}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+    .card h3{margin:0 0 8px;font-size:15px}.card p{margin:0;color:var(--muted);font-size:14px}
+    .k{color:var(--amber);font:11px/1 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em;margin-bottom:10px}
+    pre{background:#0a0f14;border:1px solid var(--line);padding:16px;border-radius:12px;overflow:auto;color:#d7e3ef;font-size:13px}
+    .badge{display:inline-block;padding:5px 10px;border-radius:999px;border:1px solid rgba(99,214,195,.35);color:var(--teal);font:11px/1 ui-monospace,monospace;margin-right:8px;margin-bottom:8px}
+    .meta{margin-top:18px;color:var(--muted);font-size:13px}
+    .versions li{margin:8px 0;color:var(--muted)} .versions strong{color:var(--text)}
+    footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+    a{color:var(--teal)} .warn{border-left:3px solid var(--amber);padding:10px 14px;background:rgba(240,180,92,.06);border-radius:8px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="eyebrow">Open-source · Defensive simulation · v0.11.0</div>
+    <h1>Validate security rules before they touch real systems.</h1>
+    <p class="lead">TestaSafe runs defensive security scenarios against a bundled in-memory synthetic target and lints firewall rule text for risky patterns. It produces local evidence reports without scanning or exploiting real infrastructure.</p>
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/Gladson-K/TestaSafe">View source</a>
+      <a class="btn" href="https://github.com/Gladson-K/TestaSafe/pkgs/container/testasafe-backend">Backend package</a>
+      <a class="btn" href="https://github.com/Gladson-K/TestaSafe/pkgs/container/testasafe-frontend">Frontend package</a>
+      <a class="btn" href="https://gladson-k.github.io/#/project/testasafe">Portfolio page</a>
+    </div>
+    <div>
+      <span class="badge">Simulation only</span>
+      <span class="badge">No live scanning</span>
+      <span class="badge">No exploits/malware</span>
+      <span class="badge">Synthetic targets</span>
+    </div>
+
+    <div class="grid">
+      <div class="card"><div class="k">Simulate</div><h3>Safe scenario checks</h3><p>Runs bundled defensive scenarios against an in-memory synthetic target to validate detection and policy assumptions.</p></div>
+      <div class="card"><div class="k">Lint</div><h3>Firewall rule review</h3><p>Statically checks user-supplied rule text for risky patterns like any/any exposure, missing deny, shadowing, and CDE exposure.</p></div>
+      <div class="card"><div class="k">Map</div><h3>Compliance evidence</h3><p>Maps findings to common frameworks (PCI-DSS, DORA, NIST CSF, ISO 27001, CERT-In, RBI/SEBI, DPDP, etc.) for review.</p></div>
+      <div class="card"><div class="k">Report</div><h3>Local JSON/Markdown evidence</h3><p>Generates assessment reports and manifests for local review workflows; no auto-remediation.</p></div>
+    </div>
+
+    <h2>Run locally</h2>
+    <pre><code># Docker (GUI + API)
+docker compose up --build
+# GUI: http://localhost:8080   API: http://localhost:8000/api/health
+
+# CLI
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+sentinelvault init-demo demo
+sentinelvault assess --config demo/run.yaml --rules demo/firewall.rules</code></pre>
+
+    <div class="versions">
+      <h2>Version milestones</h2>
+      <ul>
+        <li><strong>v0.1.0</strong> — initial scaffold: simulation scenarios, firewall linter, compliance mapping, JSON/Markdown reports.</li>
+        <li><strong>v0.2.0–v0.10.0</strong> — FastAPI backend, React dashboard, Docker hardening, profiles, audit/history, evidence packaging.</li>
+        <li><strong>v0.11.0</strong> — GitHub CI/package/pages workflows, static project page, version alignment for release packaging.</li>
+      </ul>
+    </div>
+
+    <p class="meta warn"><strong>Safety scope:</strong> Defensive, simulation-based validation only. No exploits/malware, no scanning, no connections to live/third-party systems, no auto-remediation. Not certification or legal advice.</p>
+    <footer>TestaSafe (SentinelVault) · Gladson K. · Static project page for GitHub Pages / portfolio reference.</footer>
+  </div>
+</body>
+</html>
